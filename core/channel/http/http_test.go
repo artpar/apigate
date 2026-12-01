@@ -1411,3 +1411,33 @@ func TestChannel_ExplicitEndpointsEnforceAuth(t *testing.T) {
 		})
 	}
 }
+
+func TestNewResource_OmitsInternalFields(t *testing.T) {
+	mod := convention.Derived{
+		Plural: "users",
+		Fields: []convention.DerivedField{
+			{Name: "id"},
+			{Name: "email"},
+			{Name: "password_hash", Internal: true},
+			{Name: "stripe_id", Internal: true},
+		},
+	}
+	res := newResource(mod, "u1", map[string]any{
+		"id":            "u1",
+		"email":         "a@example.com",
+		"password_hash": []byte("$2a$10$hash"),
+		"stripe_id":     "cus_123",
+	}).Build()
+
+	if res.ID != "u1" {
+		t.Errorf("ID = %q, want u1", res.ID)
+	}
+	if res.Attributes["email"] != "a@example.com" {
+		t.Errorf("email attribute missing: %v", res.Attributes)
+	}
+	for _, field := range []string{"id", "password_hash", "stripe_id"} {
+		if _, ok := res.Attributes[field]; ok {
+			t.Errorf("attribute %q must not be exposed", field)
+		}
+	}
+}

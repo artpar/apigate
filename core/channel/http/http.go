@@ -110,6 +110,24 @@ func actionAuth(mod convention.Derived, name string) string {
 	return "admin"
 }
 
+// newResource builds a JSON:API resource from a record, leaving out the id
+// attribute and fields marked internal (e.g. password_hash, key hashes).
+func newResource(mod convention.Derived, id string, data map[string]any) *jsonapi.ResourceBuilder {
+	internal := make(map[string]bool)
+	for _, f := range mod.Fields {
+		if f.Internal {
+			internal[f.Name] = true
+		}
+	}
+	rb := jsonapi.NewResource(mod.Plural, id)
+	for k, v := range data {
+		if k != "id" && !internal[k] {
+			rb.Attr(k, v)
+		}
+	}
+	return rb
+}
+
 // Register registers a module with the HTTP channel.
 func (c *Channel) Register(mod convention.Derived) error {
 	// Check if HTTP is enabled for this module
@@ -341,12 +359,7 @@ func (c *Channel) doExplicitAction(ctx context.Context, w http.ResponseWriter, r
 			if idVal, ok := item["id"]; ok {
 				id = fmt.Sprintf("%v", idVal)
 			}
-			rb := jsonapi.NewResource(mod.Plural, id)
-			for k, v := range item {
-				if k != "id" {
-					rb.Attr(k, v)
-				}
-			}
+			rb := newResource(mod, id, item)
 			resources = append(resources, rb.Build())
 		}
 		jsonapi.WriteCollection(w, http.StatusOK, resources, nil)
@@ -358,12 +371,7 @@ func (c *Channel) doExplicitAction(ctx context.Context, w http.ResponseWriter, r
 				id = fmt.Sprintf("%v", idVal)
 			}
 		}
-		rb := jsonapi.NewResource(mod.Plural, id)
-		for k, v := range result.Data {
-			if k != "id" {
-				rb.Attr(k, v)
-			}
-		}
+		rb := newResource(mod, id, result.Data)
 		jsonapi.WriteResource(w, http.StatusOK, rb.Build())
 	} else {
 		// No data - return 204
@@ -461,12 +469,7 @@ func (c *Channel) doList(ctx context.Context, w http.ResponseWriter, r *http.Req
 		if idVal, ok := item["id"]; ok {
 			id = fmt.Sprintf("%v", idVal)
 		}
-		rb := jsonapi.NewResource(mod.Plural, id)
-		for k, v := range item {
-			if k != "id" {
-				rb.Attr(k, v)
-			}
-		}
+		rb := newResource(mod, id, item)
 		resources = append(resources, rb.Build())
 	}
 
@@ -489,12 +492,7 @@ func (c *Channel) doGet(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	}
 
 	// Convert to JSON:API resource
-	rb := jsonapi.NewResource(mod.Plural, id)
-	for k, v := range result.Data {
-		if k != "id" {
-			rb.Attr(k, v)
-		}
-	}
+	rb := newResource(mod, id, result.Data)
 	jsonapi.WriteResource(w, http.StatusOK, rb.Build())
 }
 
@@ -518,12 +516,7 @@ func (c *Channel) doCreate(ctx context.Context, w http.ResponseWriter, r *http.R
 	}
 
 	// Convert to JSON:API resource
-	rb := jsonapi.NewResource(mod.Plural, result.ID)
-	for k, v := range result.Data {
-		if k != "id" {
-			rb.Attr(k, v)
-		}
-	}
+	rb := newResource(mod, result.ID, result.Data)
 	// Add meta if present (e.g., raw_key for API keys)
 	for k, v := range result.Meta {
 		rb.Meta(k, v)
@@ -552,12 +545,7 @@ func (c *Channel) doUpdate(ctx context.Context, w http.ResponseWriter, r *http.R
 	}
 
 	// Convert to JSON:API resource
-	rb := jsonapi.NewResource(mod.Plural, result.ID)
-	for k, v := range result.Data {
-		if k != "id" {
-			rb.Attr(k, v)
-		}
-	}
+	rb := newResource(mod, result.ID, result.Data)
 	jsonapi.WriteResource(w, http.StatusOK, rb.Build())
 }
 
@@ -613,12 +601,7 @@ func (c *Channel) doCustomAction(ctx context.Context, w http.ResponseWriter, r *
 	}
 
 	// Convert to JSON:API resource
-	rb := jsonapi.NewResource(mod.Plural, result.ID)
-	for k, v := range result.Data {
-		if k != "id" {
-			rb.Attr(k, v)
-		}
-	}
+	rb := newResource(mod, result.ID, result.Data)
 	jsonapi.WriteResource(w, http.StatusOK, rb.Build())
 }
 

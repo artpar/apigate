@@ -98,4 +98,17 @@ func TestModuleRuntime_ModuleAPIRequiresAdmin(t *testing.T) {
 			}
 		})
 	}
+
+	// Internal fields (password_hash, stripe_id) must never be part of a response.
+	for _, path := range []string{"/users", "/users/" + userID} {
+		rec := do("GET", path, adminToken, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s: status = %d", path, rec.Code)
+		}
+		for _, field := range []string{"password_hash", "stripe_id"} {
+			if bytes.Contains(rec.Body.Bytes(), []byte(`"`+field+`"`)) {
+				t.Errorf("GET %s: response contains internal field %q", path, field)
+			}
+		}
+	}
 }
