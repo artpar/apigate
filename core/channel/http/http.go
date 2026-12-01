@@ -91,6 +91,25 @@ func (c *Channel) AuthRoutes() chi.Router {
 	return c.authHandler.Routes()
 }
 
+// requireAuth wraps a module route handler with the auth level declared for its action.
+func (c *Channel) requireAuth(level string, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if c.authHandler.authorize(w, r, level) {
+			next(w, r)
+		}
+	}
+}
+
+// actionAuth returns the declared auth level of a module action ("admin" if unknown).
+func actionAuth(mod convention.Derived, name string) string {
+	for _, a := range mod.Actions {
+		if a.Name == name && a.Auth != "" {
+			return a.Auth
+		}
+	}
+	return "admin"
+}
+
 // Register registers a module with the HTTP channel.
 func (c *Channel) Register(mod convention.Derived) error {
 	// Check if HTTP is enabled for this module
@@ -153,26 +172,26 @@ func (c *Channel) registerActionRoute(mod convention.Derived, action convention.
 	switch action.Type {
 	case schema.ActionTypeList:
 		// GET /plural - list all
-		c.router.Get(basePath, c.handleList(mod))
+		c.router.Get(basePath, c.requireAuth(action.Auth, c.handleList(mod)))
 		// POST /plural - create new
-		c.router.Post(basePath, c.handleCreate(mod))
+		c.router.Post(basePath, c.requireAuth(actionAuth(mod, "create"), c.handleCreate(mod)))
 
 	case schema.ActionTypeGet:
 		// GET /plural/{id} - get by id
-		c.router.Get(basePath+"/{id}", c.handleGet(mod))
+		c.router.Get(basePath+"/{id}", c.requireAuth(action.Auth, c.handleGet(mod)))
 
 	case schema.ActionTypeUpdate:
 		// PUT /plural/{id} - update
-		c.router.Put(basePath+"/{id}", c.handleUpdate(mod))
-		c.router.Patch(basePath+"/{id}", c.handleUpdate(mod))
+		c.router.Put(basePath+"/{id}", c.requireAuth(action.Auth, c.handleUpdate(mod)))
+		c.router.Patch(basePath+"/{id}", c.requireAuth(action.Auth, c.handleUpdate(mod)))
 
 	case schema.ActionTypeDelete:
 		// DELETE /plural/{id} - delete
-		c.router.Delete(basePath+"/{id}", c.handleDelete(mod))
+		c.router.Delete(basePath+"/{id}", c.requireAuth(action.Auth, c.handleDelete(mod)))
 
 	case schema.ActionTypeCustom:
 		// POST /plural/{id}/{action} - custom action
-		c.router.Post(basePath+"/{id}/"+action.Name, c.handleCustomAction(mod, action.Name))
+		c.router.Post(basePath+"/{id}/"+action.Name, c.requireAuth(action.Auth, c.handleCustomAction(mod, action.Name)))
 	}
 }
 
@@ -180,7 +199,11 @@ func (c *Channel) registerActionRoute(mod convention.Derived, action convention.
 func (c *Channel) registerExplicitEndpoints(mod convention.Derived, basePath string) {
 	for _, ep := range mod.Source.Channels.HTTP.Serve.Endpoints {
 		path := basePath + ep.Path
-		handler := c.makeExplicitHandler(mod, ep.Action, ep.Auth)
+		level := ep.Auth
+		if level == "" {
+			level = actionAuth(mod, ep.Action)
+		}
+		handler := c.requireAuth(level, c.makeExplicitHandler(mod, ep.Action))
 
 		switch strings.ToUpper(ep.Method) {
 		case "GET":
@@ -199,13 +222,10 @@ func (c *Channel) registerExplicitEndpoints(mod convention.Derived, basePath str
 
 // makeExplicitHandler creates a handler for an explicitly defined endpoint.
 // It routes to the appropriate action based on the action name.
-func (c *Channel) makeExplicitHandler(mod convention.Derived, actionName, auth string) http.HandlerFunc {
+// Access control is applied by requireAuth when the route is registered.
+func (c *Channel) makeExplicitHandler(mod convention.Derived, actionName string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
-
-		// TODO: Check auth if specified (admin, user, public)
-		// For now, all module endpoints require authentication to be handled
-		// at a higher level (e.g., gateway auth middleware)
 
 		// Find the action definition
 		var action *convention.DerivedAction
