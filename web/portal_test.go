@@ -1203,6 +1203,9 @@ func TestPortalHandler_CreateAPIKey(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Errorf("Status = %d, want %d", w.Code, http.StatusOK)
 	}
+	if got := w.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store (page contains the raw key)", got)
+	}
 }
 
 func TestPortalHandler_PortalUsagePage(t *testing.T) {

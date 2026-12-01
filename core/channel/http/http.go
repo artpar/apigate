@@ -517,7 +517,10 @@ func (c *Channel) doCreate(ctx context.Context, w http.ResponseWriter, r *http.R
 
 	// Convert to JSON:API resource
 	rb := newResource(mod, result.ID, result.Data)
-	// Add meta if present (e.g., raw_key for API keys)
+	// Add meta if present (e.g., raw_key for API keys); it is one-time data, never cache it
+	if len(result.Meta) > 0 {
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	for k, v := range result.Meta {
 		rb.Meta(k, v)
 	}

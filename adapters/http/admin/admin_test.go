@@ -406,6 +406,9 @@ func TestCreateKey(t *testing.T) {
 	if getResourceMeta(result, "key") == nil {
 		t.Error("Expected key in response meta")
 	}
+	if got := resp.Header.Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store (response contains the raw key)", got)
+	}
 }
 
 func TestListKeys(t *testing.T) {

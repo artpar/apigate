@@ -893,6 +893,7 @@ func (h *Handler) KeyCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	data.CurrentPath = "/keys"
 
+	w.Header().Set("Cache-Control", "no-store") // page contains the raw key
 	h.render(w, "keys", data)
 }
 

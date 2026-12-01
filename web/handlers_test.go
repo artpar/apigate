@@ -1449,6 +1449,9 @@ func TestHandler_KeyCreate_Success(t *testing.T) {
 	if len(keys.keys) != 1 {
 		t.Error("Key should be created")
 	}
+	if got := w.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store (page contains the raw key)", got)
+	}
 }
 
 func TestHandler_PlansPage(t *testing.T) {

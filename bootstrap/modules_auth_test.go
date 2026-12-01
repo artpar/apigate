@@ -99,6 +99,18 @@ func TestModuleRuntime_ModuleAPIRequiresAdmin(t *testing.T) {
 		})
 	}
 
+	// The one-time raw API key must be returned once and never cached.
+	rec := do("POST", "/api_keys", adminToken, map[string]string{"user_id": userID, "name": "k1"})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST /api_keys: status = %d", rec.Code)
+	}
+	if !bytes.Contains(rec.Body.Bytes(), []byte(`"raw_key"`)) {
+		t.Error("POST /api_keys: raw_key missing in response meta")
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("POST /api_keys: Cache-Control = %q, want no-store", got)
+	}
+
 	// Internal fields (password_hash, stripe_id) must never be part of a response.
 	for _, path := range []string{"/users", "/users/" + userID} {
 		rec := do("GET", path, adminToken, nil)
