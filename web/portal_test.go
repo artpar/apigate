@@ -477,7 +477,7 @@ func TestPortalHandler_SignupSubmit_Success(t *testing.T) {
 
 	form := url.Values{
 		"email":    {"newuser@example.com"},
-		"password": {"Password123"},
+		"password": {"Password12345678"},
 		"name":     {"New User"},
 	}
 
@@ -523,14 +523,14 @@ func TestPortalHandler_SignupSubmit_ValidationError(t *testing.T) {
 		{
 			name:     "empty email",
 			email:    "",
-			password: "Password123",
+			password: "Password12345678",
 			userName: "Test",
 			wantErr:  "Email is required",
 		},
 		{
 			name:     "invalid email",
 			email:    "notanemail",
-			password: "Password123",
+			password: "Password12345678",
 			userName: "Test",
 			wantErr:  "Invalid email",
 		},
@@ -539,19 +539,19 @@ func TestPortalHandler_SignupSubmit_ValidationError(t *testing.T) {
 			email:    "test@example.com",
 			password: "short",
 			userName: "Test",
-			wantErr:  "at least 8 characters",
+			wantErr:  "at least 16 characters",
 		},
 		{
-			name:     "weak password",
+			name:     "password with space",
 			email:    "test@example.com",
-			password: "password",
+			password: "password password",
 			userName: "Test",
-			wantErr:  "uppercase, lowercase, and number",
+			wantErr:  "must not contain spaces",
 		},
 		{
 			name:     "empty name",
 			email:    "test@example.com",
-			password: "Password123",
+			password: "Password12345678",
 			userName: "",
 			wantErr:  "Name is required",
 		},
@@ -594,7 +594,7 @@ func TestPortalHandler_SignupSubmit_DuplicateEmail(t *testing.T) {
 
 	form := url.Values{
 		"email":    {"existing@example.com"},
-		"password": {"Password123"},
+		"password": {"Password12345678"},
 		"name":     {"New User"},
 	}
 
@@ -1063,8 +1063,8 @@ func TestPortalHandler_ResetPasswordSubmit_InvalidToken(t *testing.T) {
 
 	form := url.Values{
 		"token":            {"invalid-token"},
-		"password":         {"Password123"},
-		"confirm_password": {"Password123"},
+		"password":         {"Password12345678"},
+		"confirm_password": {"Password12345678"},
 	}
 
 	req := httptest.NewRequest("POST", "/portal/reset-password", strings.NewReader(form.Encode()))
@@ -1203,6 +1203,9 @@ func TestPortalHandler_CreateAPIKey(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Errorf("Status = %d, want %d", w.Code, http.StatusOK)
 	}
+	if got := w.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store (page contains the raw key)", got)
+	}
 }
 
 func TestPortalHandler_PortalUsagePage(t *testing.T) {
@@ -1337,8 +1340,8 @@ func TestPortalHandler_ChangePassword_Success(t *testing.T) {
 
 	form := url.Values{
 		"current_password": {"OldPassword123"},
-		"new_password":     {"NewPassword456"},
-		"confirm_password": {"NewPassword456"},
+		"new_password":     {"NewPassword45678"},
+		"confirm_password": {"NewPassword45678"},
 	}
 
 	req := httptest.NewRequest("POST", "/portal/settings/password", strings.NewReader(form.Encode()))
@@ -1370,8 +1373,8 @@ func TestPortalHandler_ChangePassword_WrongCurrentPassword(t *testing.T) {
 
 	form := url.Values{
 		"current_password": {"WrongPassword"},
-		"new_password":     {"NewPassword456"},
-		"confirm_password": {"NewPassword456"},
+		"new_password":     {"NewPassword45678"},
+		"confirm_password": {"NewPassword45678"},
 	}
 
 	req := httptest.NewRequest("POST", "/portal/settings/password", strings.NewReader(form.Encode()))
@@ -4642,8 +4645,8 @@ func TestPortalHandler_ResetPasswordSubmit_SuccessPath(t *testing.T) {
 
 	form := url.Values{
 		"token":            {rawToken},
-		"password":         {"NewPassword123!"},
-		"confirm_password": {"NewPassword123!"},
+		"password":         {"NewPassword123!x"},
+		"confirm_password": {"NewPassword123!x"},
 	}
 	req := httptest.NewRequest("POST", "/portal/reset-password", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -4672,8 +4675,8 @@ func TestPortalHandler_ResetPasswordSubmit_ExpiredToken(t *testing.T) {
 
 	form := url.Values{
 		"token":            {rawToken},
-		"password":         {"NewPassword123!"},
-		"confirm_password": {"NewPassword123!"},
+		"password":         {"NewPassword123!x"},
+		"confirm_password": {"NewPassword123!x"},
 	}
 	req := httptest.NewRequest("POST", "/portal/reset-password", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -4703,8 +4706,8 @@ func TestPortalHandler_ResetPasswordSubmit_AlreadyUsed(t *testing.T) {
 
 	form := url.Values{
 		"token":            {rawToken},
-		"password":         {"NewPassword123!"},
-		"confirm_password": {"NewPassword123!"},
+		"password":         {"NewPassword123!x"},
+		"confirm_password": {"NewPassword123!x"},
 	}
 	req := httptest.NewRequest("POST", "/portal/reset-password", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -4732,8 +4735,8 @@ func TestPortalHandler_ResetPasswordSubmit_WrongTokenType(t *testing.T) {
 
 	form := url.Values{
 		"token":            {rawToken},
-		"password":         {"NewPassword123!"},
-		"confirm_password": {"NewPassword123!"},
+		"password":         {"NewPassword123!x"},
+		"confirm_password": {"NewPassword123!x"},
 	}
 	req := httptest.NewRequest("POST", "/portal/reset-password", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")

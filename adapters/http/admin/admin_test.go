@@ -406,6 +406,9 @@ func TestCreateKey(t *testing.T) {
 	if getResourceMeta(result, "key") == nil {
 		t.Error("Expected key in response meta")
 	}
+	if got := resp.Header.Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store (response contains the raw key)", got)
+	}
 }
 
 func TestListKeys(t *testing.T) {
@@ -1398,7 +1401,7 @@ func TestUpdateUser_WithPassword(t *testing.T) {
 	userID := getResourceID(created)
 
 	// Update with password
-	updateBody := map[string]string{"password": "newpassword123"}
+	updateBody := map[string]string{"password": "newpassword12345"}
 	resp := doRequest(t, h, "PUT", "/users/"+userID, updateBody, rawKey)
 
 	if resp.StatusCode != http.StatusOK {
@@ -1408,7 +1411,7 @@ func TestUpdateUser_WithPassword(t *testing.T) {
 	// Verify can login with new password
 	loginBody := map[string]string{
 		"email":    "updatepw@test.com",
-		"password": "newpassword123",
+		"password": "newpassword12345",
 	}
 	loginResp := doRequest(t, h, "POST", "/login", loginBody, "")
 

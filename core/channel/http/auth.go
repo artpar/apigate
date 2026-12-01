@@ -4,6 +4,7 @@ package http
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -11,6 +12,9 @@ import (
 
 	"github.com/artpar/apigate/adapters/auth"
 	"github.com/artpar/apigate/core/runtime"
+	domainAuth "github.com/artpar/apigate/domain/auth"
+	"github.com/artpar/apigate/domain/settings"
+	"github.com/artpar/apigate/pkg/jsonapi"
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -96,12 +100,9 @@ func (h *AuthHandler) handleSetup(w http.ResponseWriter, r *http.Request) {
 		authWriteError(w, fmt.Errorf("email is required"), http.StatusBadRequest)
 		return
 	}
-	if req.Password == "" {
-		authWriteError(w, fmt.Errorf("password is required"), http.StatusBadRequest)
-		return
-	}
-	if len(req.Password) < 8 {
-		authWriteError(w, fmt.Errorf("password must be at least 8 characters"), http.StatusBadRequest)
+	// First admin: minimum length and no whitespace only
+	if msg := PasswordPolicy(r.Context(), h.runtime).Check(req.Password, false); msg != "" {
+		authWriteError(w, errors.New(msg), http.StatusBadRequest)
 		return
 	}
 
@@ -118,6 +119,7 @@ func (h *AuthHandler) handleSetup(w http.ResponseWriter, r *http.Request) {
 			"email":         req.Email,
 			"password_hash": string(hash),
 			"name":          req.Name,
+			"role":          "admin",
 			"status":        "active",
 		},
 		Channel: "http",
@@ -173,12 +175,9 @@ func (h *AuthHandler) handleRegister(w http.ResponseWriter, r *http.Request) {
 		authWriteError(w, fmt.Errorf("invalid email format"), http.StatusBadRequest)
 		return
 	}
-	if req.Password == "" {
-		authWriteError(w, fmt.Errorf("password is required"), http.StatusBadRequest)
-		return
-	}
-	if len(req.Password) < 8 {
-		authWriteError(w, fmt.Errorf("password must be at least 8 characters"), http.StatusBadRequest)
+	// Self-registration: full policy including the configured rules
+	if msg := PasswordPolicy(r.Context(), h.runtime).Check(req.Password, true); msg != "" {
+		authWriteError(w, errors.New(msg), http.StatusBadRequest)
 		return
 	}
 
@@ -415,6 +414,74 @@ func (h *AuthHandler) AuthMiddleware(next http.Handler) http.Handler {
 		ctx := context.WithValue(r.Context(), authUserIDKey, claims.UserID)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// authorize enforces the auth level declared for a module action:
+//   - "user": any authenticated user
+//   - "self_or_admin": an admin, or the user addressed by the {id} route parameter
+//   - anything else (including "admin" and "service"): admin only
+//
+// It writes a JSON:API 401/403 error and returns false when access is denied.
+func (h *AuthHandler) authorize(w http.ResponseWriter, r *http.Request, level string) bool {
+	claims := h.claims(r)
+	if claims == nil {
+		jsonapi.WriteUnauthorized(w, "authentication required")
+		return false
+	}
+	switch {
+	case claims.Role == "admin":
+		return true
+	case level == "user":
+		return true
+	case level == "self_or_admin":
+		if id := chi.URLParam(r, "id"); id != "" && (id == claims.UserID || id == claims.Email) {
+			return true
+		}
+	}
+	jsonapi.WriteForbidden(w, "insufficient permissions")
+	return false
+}
+
+// authContext returns the runtime auth context of the request's caller (empty if not logged in).
+func (h *AuthHandler) authContext(r *http.Request) runtime.AuthContext {
+	claims := h.claims(r)
+	if claims == nil {
+		return runtime.AuthContext{}
+	}
+	return runtime.AuthContext{UserID: claims.UserID, Role: claims.Role, IsAdmin: claims.Role == "admin"}
+}
+
+// PasswordPolicy loads the password policy from the setting module (defaults if unavailable).
+func PasswordPolicy(ctx context.Context, rt *runtime.Runtime) domainAuth.PasswordPolicy {
+	s := settings.Settings{}
+	if rt != nil {
+		for _, key := range []string{settings.KeyAuthPasswordMinLength, settings.KeyAuthPasswordRules} {
+			res, err := rt.Execute(ctx, "setting", "get", runtime.ActionInput{Lookup: key, Channel: "internal"})
+			if err != nil {
+				continue
+			}
+			if v, ok := res.Data["value"].(string); ok {
+				s[key] = v
+			}
+		}
+	}
+	return domainAuth.PasswordPolicyFromSettings(s)
+}
+
+// claims returns the validated JWT claims of the request's Bearer token, or nil.
+func (h *AuthHandler) claims(r *http.Request) *auth.Claims {
+	if h.tokens == nil {
+		return nil
+	}
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok || token == "" {
+		return nil
+	}
+	claims, err := h.tokens.ValidateToken(token)
+	if err != nil {
+		return nil
+	}
+	return claims
 }
 
 // Helper functions (use local names to avoid conflicts)

@@ -401,6 +401,7 @@ func (a *App) initHTTPServer() error {
 		Plans:         planStore,
 		Logger:        a.Logger,
 		Hasher:        bcryptHasher,
+		Settings:      sqlite.NewSettingsStore(a.DB),
 		JWTSecret:     jwtSecret, // Use the local var, not stale snapshot — s was copied before secret was generated
 		OnRouteChange: openAPIService.InvalidateCache,
 		ReloadCallback: func(ctx context.Context) error {

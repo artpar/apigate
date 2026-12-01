@@ -209,10 +209,8 @@ func (h *Handler) ResetPasswordSubmit(w http.ResponseWriter, r *http.Request) {
 	if rawToken == "" {
 		errors["token"] = "Reset token is required"
 	}
-	if newPassword == "" {
-		errors["password"] = "Password is required"
-	} else if len(newPassword) < 8 {
-		errors["password"] = "Password must be at least 8 characters"
+	if msg := h.passwordPolicy(ctx).Check(newPassword, false); msg != "" {
+		errors["password"] = msg
 	}
 	if newPassword != confirmPassword {
 		errors["confirm_password"] = "Passwords do not match"
@@ -711,6 +709,10 @@ func (h *Handler) UserCreate(w http.ResponseWriter, r *http.Request) {
 		h.renderUserFormError(w, r, "Email and password are required", "", email, planID, status)
 		return
 	}
+	if msg := h.passwordPolicy(ctx).Check(password, false); msg != "" {
+		h.renderUserFormError(w, r, msg, "", email, planID, status)
+		return
+	}
 
 	passwordHash, err := h.hasher.Hash(password)
 	if err != nil {
@@ -893,6 +895,7 @@ func (h *Handler) KeyCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	data.CurrentPath = "/keys"
 
+	w.Header().Set("Cache-Control", "no-store") // page contains the raw key
 	h.render(w, "keys", data)
 }
 
@@ -1351,6 +1354,11 @@ func (h *Handler) SettingsPage(w http.ResponseWriter, r *http.Request) {
 			PortalAppName            string
 			PortalBaseURL            string
 			RequireEmailVerification bool
+			PasswordMinLength        int
+			PasswordRuleUpper        bool
+			PasswordRuleLower        bool
+			PasswordRuleDigit        bool
+			PasswordRuleSpecial      bool
 			// Email provider
 			EmailProvider    string
 			EmailFromAddress string
@@ -1413,6 +1421,12 @@ func (h *Handler) SettingsPage(w http.ResponseWriter, r *http.Request) {
 	data.Settings.PortalAppName = allSettings.GetOrDefault(settings.KeyPortalAppName, "APIGate")
 	data.Settings.PortalBaseURL = allSettings.Get(settings.KeyPortalBaseURL)
 	data.Settings.RequireEmailVerification = allSettings.GetBool(settings.KeyAuthRequireEmailVerification)
+	policy := domainAuth.PasswordPolicyFromSettings(allSettings)
+	data.Settings.PasswordMinLength = policy.MinLength
+	data.Settings.PasswordRuleUpper = policy.Has(domainAuth.RuleUpper)
+	data.Settings.PasswordRuleLower = policy.Has(domainAuth.RuleLower)
+	data.Settings.PasswordRuleDigit = policy.Has(domainAuth.RuleDigit)
+	data.Settings.PasswordRuleSpecial = policy.Has(domainAuth.RuleSpecial)
 	data.Settings.MeteringUnit = allSettings.GetOrDefault(settings.KeyMeteringUnit, "requests")
 
 	// Email provider settings
@@ -1493,6 +1507,16 @@ func (h *Handler) SettingsUpdate(w http.ResponseWriter, r *http.Request) {
 	portalAppName := strings.TrimSpace(r.FormValue("portal_app_name"))
 	portalBaseURL := strings.TrimSpace(r.FormValue("portal_base_url"))
 	requireEmailVerification := r.FormValue("require_email_verification") == "on"
+	passwordMinLength, err := strconv.Atoi(strings.TrimSpace(r.FormValue("password_min_length")))
+	if err != nil || passwordMinLength < 1 {
+		passwordMinLength = domainAuth.DefaultPasswordMinLength
+	}
+	var passwordRules []domainAuth.PasswordRule
+	for _, rule := range []domainAuth.PasswordRule{domainAuth.RuleUpper, domainAuth.RuleLower, domainAuth.RuleDigit, domainAuth.RuleSpecial} {
+		if r.FormValue("password_rule_"+string(rule)) == "on" {
+			passwordRules = append(passwordRules, rule)
+		}
+	}
 	meteringUnit := strings.TrimSpace(r.FormValue("metering_unit"))
 
 	// Validate
@@ -1508,6 +1532,8 @@ func (h *Handler) SettingsUpdate(w http.ResponseWriter, r *http.Request) {
 		settings.KeyPortalEnabled:                boolToString(portalEnabled),
 		settings.KeyPortalAppName:                portalAppName,
 		settings.KeyAuthRequireEmailVerification: boolToString(requireEmailVerification),
+		settings.KeyAuthPasswordMinLength:        strconv.Itoa(passwordMinLength),
+		settings.KeyAuthPasswordRules:            domainAuth.FormatPasswordRules(passwordRules),
 		settings.KeyMeteringUnit:                 meteringUnit,
 	}
 	if portalBaseURL != "" {
@@ -2349,6 +2375,10 @@ func (h *Handler) SetupStepSubmit(w http.ResponseWriter, r *http.Request) {
 		password := r.FormValue("admin_password")
 		confirm := r.FormValue("admin_password_confirm")
 
+		if msg := h.passwordPolicy(r.Context()).Check(password, false); msg != "" {
+			h.renderSetupError(w, r, 1, msg)
+			return
+		}
 		if password != confirm {
 			h.renderSetupError(w, r, 1, "Passwords do not match")
 			return

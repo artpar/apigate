@@ -68,6 +68,31 @@
                         </label>
                         <p class="form-hint">When enabled, customers must verify their email before accessing the portal. Requires email provider configuration.</p>
                     </div>
+                    <div class="form-group">
+                        <label class="form-label" for="password_min_length">Minimum Password Length</label>
+                        <input type="number" id="password_min_length" name="password_min_length" class="form-input" min="1" value="{{.Settings.PasswordMinLength}}">
+                        <p class="form-hint">Characters, for every password (including admins). Spaces are never allowed.</p>
+                    </div>
+                    <div class="form-group">
+                        <span class="form-label">Password Must Contain</span>
+                        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                            <input type="checkbox" name="password_rule_upper" {{if .Settings.PasswordRuleUpper}}checked{{end}} style="width: 18px; height: 18px;">
+                            at least one uppercase letter
+                        </label>
+                        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                            <input type="checkbox" name="password_rule_lower" {{if .Settings.PasswordRuleLower}}checked{{end}} style="width: 18px; height: 18px;">
+                            at least one lowercase letter
+                        </label>
+                        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                            <input type="checkbox" name="password_rule_digit" {{if .Settings.PasswordRuleDigit}}checked{{end}} style="width: 18px; height: 18px;">
+                            at least one numeric character
+                        </label>
+                        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                            <input type="checkbox" name="password_rule_special" {{if .Settings.PasswordRuleSpecial}}checked{{end}} style="width: 18px; height: 18px;">
+                            at least one special character
+                        </label>
+                        <p class="form-hint">Applies to passwords customers set themselves (signup, change, reset). Passwords set by admins only need the minimum length.</p>
+                    </div>
                 </div>
             </div>
 

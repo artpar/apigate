@@ -160,6 +160,7 @@ func (h *PortalHandler) renderSignupPage(name, email string, errors map[string]s
 }
 
 func (h *PortalHandler) renderSignupPageWithPlan(name, email string, defaultPlan *ports.Plan, labels terminology.Labels, errors map[string]string) string {
+	policy := h.passwordPolicy(context.Background())
 	errorHTML := ""
 	if len(errors) > 0 {
 		var msgs []string
@@ -225,8 +226,8 @@ func (h *PortalHandler) renderSignupPageWithPlan(name, email string, defaultPlan
                 </div>
                 <div class="form-group">
                     <label for="password">Password</label>
-                    <input type="password" id="password" name="password" required minlength="8">
-                    <small>At least 8 characters with uppercase, lowercase, and number</small>
+                    <input type="password" id="password" name="password" required minlength="%d" pattern="%s">
+                    <small>%s</small>
                 </div>
                 <div class="form-group" style="margin-top: 16px;">
                     <label style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-weight: normal;">
@@ -257,7 +258,7 @@ func (h *PortalHandler) renderSignupPageWithPlan(name, email string, defaultPlan
     })();
     </script>
 </body>
-</html>`, h.appName, portalCSS, h.appName, planInfoHTML, errorHTML, name, email)
+</html>`, h.appName, portalCSS, h.appName, planInfoHTML, errorHTML, name, email, policy.MinLength, policy.Pattern(true), policy.Hint(true))
 }
 
 func (h *PortalHandler) renderLoginPage(email, message, messageType string, errors map[string]string) string {
@@ -398,6 +399,7 @@ func (h *PortalHandler) renderForgotPasswordPage(email, message, messageType str
 }
 
 func (h *PortalHandler) renderResetPasswordPage(token string, errors map[string]string) string {
+	policy := h.passwordPolicy(context.Background())
 	errorHTML := ""
 	if len(errors) > 0 {
 		var msgs []string
@@ -428,8 +430,8 @@ func (h *PortalHandler) renderResetPasswordPage(token string, errors map[string]
                 <input type="hidden" name="token" value="%s">
                 <div class="form-group">
                     <label for="password">New Password</label>
-                    <input type="password" id="password" name="password" required minlength="8">
-                    <small>At least 8 characters with uppercase, lowercase, and number</small>
+                    <input type="password" id="password" name="password" required minlength="%d" pattern="%s">
+                    <small>%s</small>
                 </div>
                 <div class="form-group">
                     <label for="confirm_password">Confirm Password</label>
@@ -440,7 +442,7 @@ func (h *PortalHandler) renderResetPasswordPage(token string, errors map[string]
         </div>
     </div>
 </body>
-</html>`, h.appName, portalCSS, h.appName, errorHTML, token)
+</html>`, h.appName, portalCSS, h.appName, errorHTML, token, policy.MinLength, policy.Pattern(true), policy.Hint(true))
 }
 
 func (h *PortalHandler) renderDashboardPage(user *PortalUser, keyCount int, requestCount int64, planName string, requestsPerMonth int64, rateLimitPerMinute int, userEntitlements []entitlement.UserEntitlement, labels terminology.Labels) string {
@@ -855,6 +857,7 @@ func (h *PortalHandler) renderKeyCreatedPage(w http.ResponseWriter, r *http.Requ
 </html>`, h.appName, portalCSS, h.renderPortalNav(user), displayName, rawKey, curlExample, baseURL, exampleEndpoint, helpText)
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store") // page contains the raw key
 	w.Write([]byte(html))
 }
 
@@ -899,6 +902,7 @@ func (h *PortalHandler) renderUsagePage(user *PortalUser, summary usage.Summary,
 }
 
 func (h *PortalHandler) renderAccountSettingsPage(user *PortalUser, errors map[string]string, success string) string {
+	policy := h.passwordPolicy(context.Background())
 	errorHTML := ""
 	if len(errors) > 0 {
 		var msgs []string
@@ -954,7 +958,8 @@ func (h *PortalHandler) renderAccountSettingsPage(user *PortalUser, errors map[s
                 </div>
                 <div class="form-group">
                     <label for="new_password">New Password</label>
-                    <input type="password" id="new_password" name="new_password" required minlength="8">
+                    <input type="password" id="new_password" name="new_password" required minlength="%d" pattern="%s">
+                    <small>%s</small>
                 </div>
                 <div class="form-group">
                     <label for="confirm_password">Confirm New Password</label>
@@ -978,7 +983,7 @@ func (h *PortalHandler) renderAccountSettingsPage(user *PortalUser, errors map[s
     </main>
     %s
 </body>
-</html>`, h.appName, portalCSS, h.renderPortalNav(user), successHTML, errorHTML, user.Name, user.Email, portalConfirmJS)
+</html>`, h.appName, portalCSS, h.renderPortalNav(user), successHTML, errorHTML, user.Name, user.Email, policy.MinLength, policy.Pattern(true), policy.Hint(true), portalConfirmJS)
 }
 
 func (h *PortalHandler) renderErrorPage(message string) string {

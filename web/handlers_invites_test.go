@@ -419,8 +419,8 @@ func TestHandler_AdminRegisterSubmit_Success(t *testing.T) {
 
 	form := url.Values{}
 	form.Set("name", "New Admin")
-	form.Set("password", "password123")
-	form.Set("confirm_password", "password123")
+	form.Set("password", "password12345678")
+	form.Set("confirm_password", "password12345678")
 
 	req := httptest.NewRequest("POST", "/admin/register/"+token, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")

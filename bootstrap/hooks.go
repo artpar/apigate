@@ -8,8 +8,10 @@ package bootstrap
 
 import (
 	"context"
+	"errors"
 
 	"github.com/artpar/apigate/adapters/hasher"
+	httpChannel "github.com/artpar/apigate/core/channel/http"
 	"github.com/artpar/apigate/core/runtime"
 	"github.com/artpar/apigate/domain/key"
 	"github.com/artpar/apigate/ports"
@@ -82,8 +84,8 @@ func RegisterHooks(rt *runtime.Runtime, logger zerolog.Logger) {
 	// API Key module: generate key and hash before create
 	rt.OnHook("api_key", "create", "before", apiKeyBeforeCreate(logger))
 
-	// User module: hash password before set_password action
-	rt.OnHook("user", "set_password", "before", userBeforeSetPassword(logger))
+	// User module: check and hash password before set_password action
+	rt.OnHook("user", "set_password", "before", userBeforeSetPassword(rt, logger))
 
 	logger.Info().Msg("module hooks registered")
 }
@@ -209,15 +211,20 @@ func apiKeyBeforeCreate(logger zerolog.Logger) runtime.HookHandler {
 	}
 }
 
-// userBeforeSetPassword hashes the password before storing.
+// userBeforeSetPassword checks the password policy and hashes the password before storing.
 // Takes the "password" input and converts it to "password_hash".
-func userBeforeSetPassword(logger zerolog.Logger) runtime.HookHandler {
+// The configured password rules apply unless the caller is an admin.
+func userBeforeSetPassword(rt *runtime.Runtime, logger zerolog.Logger) runtime.HookHandler {
 	h := hasher.NewBcrypt(10) // Cost of 10 is a good balance
 
 	return func(ctx context.Context, event runtime.HookEvent) error {
 		password, ok := event.Data["password"].(string)
 		if !ok || password == "" {
 			return nil // Let validation handle missing password
+		}
+
+		if msg := httpChannel.PasswordPolicy(ctx, rt).Check(password, event.Auth.Role != "admin"); msg != "" {
+			return errors.New(msg)
 		}
 
 		// Hash the password

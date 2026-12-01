@@ -136,6 +136,7 @@ type SignupRequest struct {
 	Email    string
 	Password string
 	Name     string
+	Policy   PasswordPolicy // password requirements (zero value: DefaultPasswordMinLength, no rules)
 }
 
 // SignupResult represents the outcome of signup validation.
@@ -156,12 +157,8 @@ func ValidateSignup(req SignupRequest) SignupResult {
 	}
 
 	// Validate password
-	if req.Password == "" {
-		errors["password"] = "Password is required"
-	} else if len(req.Password) < 8 {
-		errors["password"] = "Password must be at least 8 characters"
-	} else if !isStrongPassword(req.Password) {
-		errors["password"] = "Password must contain uppercase, lowercase, and number"
+	if msg := req.Policy.Check(req.Password, true); msg != "" {
+		errors["password"] = msg
 	}
 
 	// Validate name
@@ -229,6 +226,7 @@ func ValidatePasswordResetRequest(req PasswordResetRequest) (bool, string) {
 type PasswordResetConfirm struct {
 	Token       string
 	NewPassword string
+	Policy      PasswordPolicy // password requirements (zero value: DefaultPasswordMinLength, no rules)
 }
 
 // ValidatePasswordResetConfirm validates password reset confirmation (pure function).
@@ -241,10 +239,8 @@ func ValidatePasswordResetConfirm(req PasswordResetConfirm) SignupResult {
 
 	if req.NewPassword == "" {
 		errors["password"] = "New password is required"
-	} else if len(req.NewPassword) < 8 {
-		errors["password"] = "Password must be at least 8 characters"
-	} else if !isStrongPassword(req.NewPassword) {
-		errors["password"] = "Password must contain uppercase, lowercase, and number"
+	} else if msg := req.Policy.Check(req.NewPassword, true); msg != "" {
+		errors["password"] = msg
 	}
 
 	return SignupResult{
@@ -257,6 +253,7 @@ func ValidatePasswordResetConfirm(req PasswordResetConfirm) SignupResult {
 type ChangePasswordRequest struct {
 	CurrentPassword string
 	NewPassword     string
+	Policy          PasswordPolicy // password requirements (zero value: DefaultPasswordMinLength, no rules)
 }
 
 // ValidateChangePassword validates a password change request (pure function).
@@ -269,10 +266,8 @@ func ValidateChangePassword(req ChangePasswordRequest) SignupResult {
 
 	if req.NewPassword == "" {
 		errors["new_password"] = "New password is required"
-	} else if len(req.NewPassword) < 8 {
-		errors["new_password"] = "Password must be at least 8 characters"
-	} else if !isStrongPassword(req.NewPassword) {
-		errors["new_password"] = "Password must contain uppercase, lowercase, and number"
+	} else if msg := req.Policy.Check(req.NewPassword, true); msg != "" {
+		errors["new_password"] = msg
 	} else if req.NewPassword == req.CurrentPassword {
 		errors["new_password"] = "New password must be different from current password"
 	}
@@ -297,21 +292,6 @@ var emailRegex = regexp.MustCompile(`^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]
 func isValidEmail(email string) bool {
 	email = strings.TrimSpace(email)
 	return emailRegex.MatchString(email)
-}
-
-func isStrongPassword(password string) bool {
-	var hasUpper, hasLower, hasDigit bool
-	for _, c := range password {
-		switch {
-		case unicode.IsUpper(c):
-			hasUpper = true
-		case unicode.IsLower(c):
-			hasLower = true
-		case unicode.IsDigit(c):
-			hasDigit = true
-		}
-	}
-	return hasUpper && hasLower && hasDigit
 }
 
 // PasswordStrength returns a score from 0-4 for password strength.
