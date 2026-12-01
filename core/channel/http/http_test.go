@@ -1282,3 +1282,162 @@ func TestRegisterExplicitEndpoints_AllMethods(t *testing.T) {
 		t.Errorf("Register should not error: %v", err)
 	}
 }
+
+func TestChannel_ModuleRoutesEnforceAuth(t *testing.T) {
+	ts := authpkg.NewTokenService("test-secret", time.Hour)
+	c := New(nil, "")
+	c.SetTokenService(ts)
+
+	mod := convention.Derived{
+		Source: schema.Module{
+			Name: "item",
+			Channels: schema.Channels{
+				HTTP: schema.HTTPChannel{Serve: schema.HTTPServe{Enabled: true}},
+			},
+		},
+		Plural: "items",
+		Actions: []convention.DerivedAction{
+			{Name: "list", Type: schema.ActionTypeList, Auth: "admin"},
+			{Name: "create", Type: schema.ActionTypeCreate, Auth: "admin"},
+			{Name: "update", Type: schema.ActionTypeUpdate, Auth: "admin"},
+			{Name: "rename", Type: schema.ActionTypeCustom, Auth: "self_or_admin"},
+			{Name: "ping", Type: schema.ActionTypeCustom, Auth: "user"},
+		},
+	}
+	if err := c.Register(mod); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+
+	token := func(userID, role string) string {
+		tok, _, err := ts.GenerateToken(userID, userID+"@example.com", role, "free")
+		if err != nil {
+			t.Fatalf("GenerateToken: %v", err)
+		}
+		return "Bearer " + tok
+	}
+
+	tests := []struct {
+		name   string
+		method string
+		path   string
+		auth   string
+		want   int
+	}{
+		{"list without token", "GET", "/items", "", http.StatusUnauthorized},
+		{"list with invalid token", "GET", "/items", "Bearer invalid", http.StatusUnauthorized},
+		{"list as user", "GET", "/items", token("u1", "user"), http.StatusForbidden},
+		{"create without token", "POST", "/items", "", http.StatusUnauthorized},
+		{"create as user", "POST", "/items", token("u1", "user"), http.StatusForbidden},
+		{"update as user", "PUT", "/items/u1", token("u1", "user"), http.StatusForbidden},
+		{"self_or_admin on other user", "POST", "/items/u2/rename", token("u1", "user"), http.StatusForbidden},
+		{"self_or_admin on self", "POST", "/items/u1/rename", token("u1", "user"), http.StatusBadRequest},
+		{"self_or_admin as admin", "POST", "/items/u2/rename", token("a1", "admin"), http.StatusBadRequest},
+		{"user action as user", "POST", "/items/x/ping", token("u1", "user"), http.StatusBadRequest},
+		{"user action without token", "POST", "/items/x/ping", "", http.StatusUnauthorized},
+		{"create as admin", "POST", "/items", token("a1", "admin"), http.StatusBadRequest},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(tt.method, tt.path, bytes.NewReader([]byte("invalid json")))
+			if tt.auth != "" {
+				req.Header.Set("Authorization", tt.auth)
+			}
+			rec := httptest.NewRecorder()
+			c.Handler().ServeHTTP(rec, req)
+			if rec.Code != tt.want {
+				t.Errorf("%s %s: status = %d, want %d (body: %s)", tt.method, tt.path, rec.Code, tt.want, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestChannel_ExplicitEndpointsEnforceAuth(t *testing.T) {
+	ts := authpkg.NewTokenService("test-secret", time.Hour)
+	c := New(nil, "")
+	c.SetTokenService(ts)
+
+	mod := convention.Derived{
+		Source: schema.Module{
+			Name: "hook",
+			Channels: schema.Channels{
+				HTTP: schema.HTTPChannel{
+					Serve: schema.HTTPServe{
+						Enabled:  true,
+						BasePath: "/hooks",
+						Endpoints: []schema.HTTPEndpoint{
+							{Action: "create", Method: "POST", Path: "/", Auth: "user"},
+							{Action: "delete", Method: "DELETE", Path: "/{id}"},
+						},
+					},
+				},
+			},
+		},
+		Plural: "hooks",
+		Actions: []convention.DerivedAction{
+			{Name: "create", Type: schema.ActionTypeCreate, Auth: "admin"},
+			{Name: "delete", Type: schema.ActionTypeDelete, Auth: "admin"},
+		},
+	}
+	if err := c.Register(mod); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+
+	userTok, _, _ := ts.GenerateToken("u1", "u1@example.com", "user", "free")
+
+	tests := []struct {
+		name   string
+		method string
+		path   string
+		auth   string
+		want   int
+	}{
+		{"endpoint auth without token", "POST", "/hooks/", "", http.StatusUnauthorized},
+		{"endpoint auth overrides action auth", "POST", "/hooks/", "Bearer " + userTok, http.StatusBadRequest},
+		{"falls back to action auth", "DELETE", "/hooks/1", "Bearer " + userTok, http.StatusForbidden},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(tt.method, tt.path, bytes.NewReader([]byte("invalid json")))
+			if tt.auth != "" {
+				req.Header.Set("Authorization", tt.auth)
+			}
+			rec := httptest.NewRecorder()
+			c.Handler().ServeHTTP(rec, req)
+			if rec.Code != tt.want {
+				t.Errorf("%s %s: status = %d, want %d (body: %s)", tt.method, tt.path, rec.Code, tt.want, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestNewResource_OmitsInternalFields(t *testing.T) {
+	mod := convention.Derived{
+		Plural: "users",
+		Fields: []convention.DerivedField{
+			{Name: "id"},
+			{Name: "email"},
+			{Name: "password_hash", Internal: true},
+			{Name: "stripe_id", Internal: true},
+		},
+	}
+	res := newResource(mod, "u1", map[string]any{
+		"id":            "u1",
+		"email":         "a@example.com",
+		"password_hash": []byte("$2a$10$hash"),
+		"stripe_id":     "cus_123",
+	}).Build()
+
+	if res.ID != "u1" {
+		t.Errorf("ID = %q, want u1", res.ID)
+	}
+	if res.Attributes["email"] != "a@example.com" {
+		t.Errorf("email attribute missing: %v", res.Attributes)
+	}
+	for _, field := range []string{"id", "password_hash", "stripe_id"} {
+		if _, ok := res.Attributes[field]; ok {
+			t.Errorf("attribute %q must not be exposed", field)
+		}
+	}
+}

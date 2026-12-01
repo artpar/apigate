@@ -11,6 +11,7 @@ import (
 
 	"github.com/artpar/apigate/adapters/auth"
 	"github.com/artpar/apigate/core/runtime"
+	"github.com/artpar/apigate/pkg/jsonapi"
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -118,6 +119,7 @@ func (h *AuthHandler) handleSetup(w http.ResponseWriter, r *http.Request) {
 			"email":         req.Email,
 			"password_hash": string(hash),
 			"name":          req.Name,
+			"role":          "admin",
 			"status":        "active",
 		},
 		Channel: "http",
@@ -415,6 +417,48 @@ func (h *AuthHandler) AuthMiddleware(next http.Handler) http.Handler {
 		ctx := context.WithValue(r.Context(), authUserIDKey, claims.UserID)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// authorize enforces the auth level declared for a module action:
+//   - "user": any authenticated user
+//   - "self_or_admin": an admin, or the user addressed by the {id} route parameter
+//   - anything else (including "admin" and "service"): admin only
+//
+// It writes a JSON:API 401/403 error and returns false when access is denied.
+func (h *AuthHandler) authorize(w http.ResponseWriter, r *http.Request, level string) bool {
+	claims := h.claims(r)
+	if claims == nil {
+		jsonapi.WriteUnauthorized(w, "authentication required")
+		return false
+	}
+	switch {
+	case claims.Role == "admin":
+		return true
+	case level == "user":
+		return true
+	case level == "self_or_admin":
+		if id := chi.URLParam(r, "id"); id != "" && (id == claims.UserID || id == claims.Email) {
+			return true
+		}
+	}
+	jsonapi.WriteForbidden(w, "insufficient permissions")
+	return false
+}
+
+// claims returns the validated JWT claims of the request's Bearer token, or nil.
+func (h *AuthHandler) claims(r *http.Request) *auth.Claims {
+	if h.tokens == nil {
+		return nil
+	}
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok || token == "" {
+		return nil
+	}
+	claims, err := h.tokens.ValidateToken(token)
+	if err != nil {
+		return nil
+	}
+	return claims
 }
 
 // Helper functions (use local names to avoid conflicts)

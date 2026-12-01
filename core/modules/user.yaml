@@ -38,7 +38,7 @@ actions:
     input:
       - { name: password, type: secret, required: true, prompt: true }
     description: Set user password
-    auth: self_or_admin
+    auth: admin
 
 channels:
   http:

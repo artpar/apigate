@@ -937,6 +937,8 @@ func (h *Handler) CreateKey(w http.ResponseWriter, r *http.Request) {
 	}
 	resource := rb.Build()
 
+	// The response contains the raw key: never cache it
+	w.Header().Set("Cache-Control", "no-store")
 	jsonapi.WriteCreated(w, resource, "/admin/keys/"+keyData.ID)
 }
 

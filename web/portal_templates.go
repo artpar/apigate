@@ -855,6 +855,7 @@ func (h *PortalHandler) renderKeyCreatedPage(w http.ResponseWriter, r *http.Requ
 </html>`, h.appName, portalCSS, h.renderPortalNav(user), displayName, rawKey, curlExample, baseURL, exampleEndpoint, helpText)
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store") // page contains the raw key
 	w.Write([]byte(html))
 }
 
