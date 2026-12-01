@@ -4,7 +4,7 @@
 
 Stop building billing infrastructure. Start making money.
 
-[![License](https://img.shields.io/badge/license-Commercial-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Go Version](https://img.shields.io/badge/go-1.21+-00ADD8.svg)](https://golang.org)
 [![Docker](https://img.shields.io/badge/docker-ready-2496ED.svg)](https://hub.docker.com/r/artpar/apigate)
 
