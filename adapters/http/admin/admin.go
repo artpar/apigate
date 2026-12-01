@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/artpar/apigate/adapters/auth"
+	domainAuth "github.com/artpar/apigate/domain/auth"
 	"github.com/artpar/apigate/domain/key"
 	"github.com/artpar/apigate/pkg/jsonapi"
 	"github.com/artpar/apigate/ports"
@@ -35,6 +36,7 @@ type Handler struct {
 	plans          ports.PlanStore
 	logger         zerolog.Logger
 	hasher         ports.Hasher
+	settings       ports.SettingsStore
 	tokens         *auth.TokenService
 	routesHandler  *RoutesHandler
 	meterHandler   *MeterHandler
@@ -51,6 +53,7 @@ type Deps struct {
 	Plans          ports.PlanStore
 	Logger         zerolog.Logger
 	Hasher         ports.Hasher
+	Settings       ports.SettingsStore          // Optional, for the password policy (defaults if nil)
 	JWTSecret      string                       // Optional JWT secret for Web UI session validation
 	OnRouteChange  func()                       // Optional callback when routes/upstreams change (for cache invalidation)
 	ReloadCallback func(context.Context) error  // Optional callback for explicit reload (POST /admin/reload)
@@ -67,6 +70,7 @@ func NewHandler(deps Deps) *Handler {
 		plans:          deps.Plans,
 		logger:         deps.Logger,
 		hasher:         deps.Hasher,
+		settings:       deps.Settings,
 		reloadCallback: deps.ReloadCallback,
 	}
 
@@ -355,6 +359,18 @@ type RegisterRequest struct {
 	Name     string `json:"name,omitempty"`
 }
 
+// passwordPolicy returns the password policy from settings (defaults if unavailable).
+func (h *Handler) passwordPolicy(ctx context.Context) domainAuth.PasswordPolicy {
+	if h.settings == nil {
+		return domainAuth.DefaultPasswordPolicy()
+	}
+	all, err := h.settings.GetAll(ctx)
+	if err != nil {
+		return domainAuth.DefaultPasswordPolicy()
+	}
+	return domainAuth.PasswordPolicyFromSettings(all)
+}
+
 // Register creates a new user account.
 //
 //	@Summary		Register new user
@@ -379,8 +395,8 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.Password == "" {
-		jsonapi.WriteValidationError(w, "password", "Password is required")
+	if msg := h.passwordPolicy(r.Context()).Check(req.Password, true); msg != "" {
+		jsonapi.WriteValidationError(w, "password", msg)
 		return
 	}
 
@@ -635,8 +651,12 @@ func (h *Handler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		UpdatedAt: now,
 	}
 
-	// Hash password if provided
+	// Hash password if provided (set by an admin: minimum length and no whitespace)
 	if req.Password != "" {
+		if msg := h.passwordPolicy(r.Context()).Check(req.Password, false); msg != "" {
+			jsonapi.WriteValidationError(w, "password", msg)
+			return
+		}
 		hash, err := h.hasher.Hash(req.Password)
 		if err != nil {
 			h.logger.Error().Err(err).Msg("failed to hash password")
@@ -721,6 +741,11 @@ func (h *Handler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 		user.Status = req.Status
 	}
 	if req.Password != "" {
+		// Set by an admin: minimum length and no whitespace
+		if msg := h.passwordPolicy(r.Context()).Check(req.Password, false); msg != "" {
+			jsonapi.WriteValidationError(w, "password", msg)
+			return
+		}
 		hash, err := h.hasher.Hash(req.Password)
 		if err != nil {
 			h.logger.Error().Err(err).Msg("failed to hash password")

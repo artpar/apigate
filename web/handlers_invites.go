@@ -232,8 +232,8 @@ func (h *Handler) AdminRegisterSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if len(password) < 8 {
-		h.renderAdminRegisterFormError(w, r, "Password must be at least 8 characters.", invite.Email, token)
+	if msg := h.passwordPolicy(r.Context()).Check(password, false); msg != "" {
+		h.renderAdminRegisterFormError(w, r, msg+".", invite.Email, token)
 		return
 	}
 

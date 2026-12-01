@@ -22,7 +22,8 @@
                 {{if not .IsEdit}}
                 <div class="form-group">
                     <label for="password" class="form-label">Password</label>
-                    <input type="password" id="password" name="password" required class="form-input" minlength="8">
+                    <input type="password" id="password" name="password" required class="form-input" minlength="{{.Password.MinLength}}" pattern="{{.Password.Pattern}}">
+                    <p class="form-hint">{{.Password.Hint}}</p>
                 </div>
                 {{end}}
 

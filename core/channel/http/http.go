@@ -602,6 +602,7 @@ func (c *Channel) doCustomAction(ctx context.Context, w http.ResponseWriter, r *
 		Lookup:       id,
 		Data:         data,
 		Channel:      "http",
+		Auth:         c.authHandler.authContext(r),
 		RemoteIP:     r.RemoteAddr,
 		RequestBytes: r.ContentLength,
 	})

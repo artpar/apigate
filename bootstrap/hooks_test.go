@@ -377,7 +377,37 @@ func TestAPIKeyBeforeCreate(t *testing.T) {
 func TestUserBeforeSetPassword(t *testing.T) {
 	logger := zerolog.Nop()
 
-	handler := userBeforeSetPassword(logger)
+	handler := userBeforeSetPassword(nil, logger)
+
+	t.Run("password too short", func(t *testing.T) {
+		event := runtime.HookEvent{
+			Module: "user",
+			Action: "set_password",
+			Phase:  "before",
+			Data:   map[string]any{"password": "short"},
+			Meta:   map[string]any{},
+		}
+		if err := handler(context.Background(), event); err == nil {
+			t.Error("userBeforeSetPassword should reject a password below the minimum length")
+		}
+		if _, ok := event.Data["password_hash"]; ok {
+			t.Error("rejected password must not be hashed")
+		}
+	})
+
+	t.Run("password with whitespace", func(t *testing.T) {
+		event := runtime.HookEvent{
+			Module: "user",
+			Action: "set_password",
+			Phase:  "before",
+			Data:   map[string]any{"password": "my secret password"},
+			Meta:   map[string]any{},
+			Auth:   runtime.AuthContext{Role: "admin"},
+		}
+		if err := handler(context.Background(), event); err == nil {
+			t.Error("userBeforeSetPassword should reject whitespace, also for admins")
+		}
+	})
 
 	t.Run("with password", func(t *testing.T) {
 		event := runtime.HookEvent{

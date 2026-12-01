@@ -3,6 +3,8 @@ package auth
 import (
 	"testing"
 	"time"
+
+	"github.com/artpar/apigate/domain/settings"
 )
 
 func TestGenerateToken(t *testing.T) {
@@ -255,7 +257,7 @@ func TestValidateSignup(t *testing.T) {
 			name: "valid signup",
 			req: SignupRequest{
 				Email:    "test@example.com",
-				Password: "SecurePass123",
+				Password: "SecurePass123456",
 				Name:     "John Doe",
 			},
 			wantValid:  true,
@@ -265,7 +267,7 @@ func TestValidateSignup(t *testing.T) {
 			name: "missing email",
 			req: SignupRequest{
 				Email:    "",
-				Password: "SecurePass123",
+				Password: "SecurePass123456",
 				Name:     "John Doe",
 			},
 			wantValid:  false,
@@ -275,7 +277,7 @@ func TestValidateSignup(t *testing.T) {
 			name: "invalid email format",
 			req: SignupRequest{
 				Email:    "notanemail",
-				Password: "SecurePass123",
+				Password: "SecurePass123456",
 				Name:     "John Doe",
 			},
 			wantValid:  false,
@@ -295,8 +297,9 @@ func TestValidateSignup(t *testing.T) {
 			name: "password missing uppercase",
 			req: SignupRequest{
 				Email:    "test@example.com",
-				Password: "weakpassword123",
+				Password: "weakpassword1234",
 				Name:     "John Doe",
+				Policy:   PasswordPolicy{MinLength: 16, Rules: []PasswordRule{RuleUpper, RuleLower, RuleDigit}},
 			},
 			wantValid:  false,
 			wantErrors: []string{"password"},
@@ -305,8 +308,9 @@ func TestValidateSignup(t *testing.T) {
 			name: "password missing lowercase",
 			req: SignupRequest{
 				Email:    "test@example.com",
-				Password: "WEAKPASSWORD123",
+				Password: "WEAKPASSWORD1234",
 				Name:     "John Doe",
+				Policy:   PasswordPolicy{MinLength: 16, Rules: []PasswordRule{RuleUpper, RuleLower, RuleDigit}},
 			},
 			wantValid:  false,
 			wantErrors: []string{"password"},
@@ -315,8 +319,9 @@ func TestValidateSignup(t *testing.T) {
 			name: "password missing number",
 			req: SignupRequest{
 				Email:    "test@example.com",
-				Password: "WeakPassword",
+				Password: "WeakPasswordAbcd",
 				Name:     "John Doe",
+				Policy:   PasswordPolicy{MinLength: 16, Rules: []PasswordRule{RuleUpper, RuleLower, RuleDigit}},
 			},
 			wantValid:  false,
 			wantErrors: []string{"password"},
@@ -325,7 +330,7 @@ func TestValidateSignup(t *testing.T) {
 			name: "name too short",
 			req: SignupRequest{
 				Email:    "test@example.com",
-				Password: "SecurePass123",
+				Password: "SecurePass123456",
 				Name:     "J",
 			},
 			wantValid:  false,
@@ -472,7 +477,7 @@ func TestValidatePasswordResetConfirm(t *testing.T) {
 			name: "valid reset",
 			req: PasswordResetConfirm{
 				Token:       "abc123",
-				NewPassword: "SecurePass123",
+				NewPassword: "SecurePass123456",
 			},
 			wantValid:  true,
 			wantErrors: nil,
@@ -481,7 +486,7 @@ func TestValidatePasswordResetConfirm(t *testing.T) {
 			name: "missing token",
 			req: PasswordResetConfirm{
 				Token:       "",
-				NewPassword: "SecurePass123",
+				NewPassword: "SecurePass123456",
 			},
 			wantValid:  false,
 			wantErrors: []string{"token"},
@@ -524,8 +529,8 @@ func TestValidateChangePassword(t *testing.T) {
 		{
 			name: "valid change",
 			req: ChangePasswordRequest{
-				CurrentPassword: "OldPass123",
-				NewPassword:     "NewPass456",
+				CurrentPassword: "OldPassword12345",
+				NewPassword:     "NewPassword45678",
 			},
 			wantValid:  true,
 			wantErrors: nil,
@@ -534,7 +539,7 @@ func TestValidateChangePassword(t *testing.T) {
 			name: "missing current password",
 			req: ChangePasswordRequest{
 				CurrentPassword: "",
-				NewPassword:     "NewPass456",
+				NewPassword:     "NewPassword45678",
 			},
 			wantValid:  false,
 			wantErrors: []string{"current_password"},
@@ -542,8 +547,8 @@ func TestValidateChangePassword(t *testing.T) {
 		{
 			name: "same password",
 			req: ChangePasswordRequest{
-				CurrentPassword: "SamePass123",
-				NewPassword:     "SamePass123",
+				CurrentPassword: "SamePassword1234",
+				NewPassword:     "SamePassword1234",
 			},
 			wantValid:  false,
 			wantErrors: []string{"new_password"},
@@ -551,7 +556,7 @@ func TestValidateChangePassword(t *testing.T) {
 		{
 			name: "weak new password",
 			req: ChangePasswordRequest{
-				CurrentPassword: "OldPass123",
+				CurrentPassword: "OldPassword12345",
 				NewPassword:     "weak",
 			},
 			wantValid:  false,
@@ -626,25 +631,79 @@ func TestIsValidEmail(t *testing.T) {
 	}
 }
 
-func TestIsStrongPassword(t *testing.T) {
+func TestPasswordPolicy_Check(t *testing.T) {
+	all := PasswordPolicy{MinLength: 16, Rules: []PasswordRule{RuleUpper, RuleLower, RuleDigit, RuleSpecial}}
 	tests := []struct {
-		password string
-		strong   bool
+		name       string
+		policy     PasswordPolicy
+		password   string
+		applyRules bool
+		wantOK     bool
 	}{
-		{"SecurePass123", true},
-		{"AbC123", true},
-		{"alllowercase123", false},
-		{"ALLUPPERCASE123", false},
-		{"NoNumbersHere", false},
-		{"12345678", false},
-		{"", false},
+		{"default policy, 16 chars", PasswordPolicy{}, "abcdefghijklmnop", true, true},
+		{"default policy, 15 chars", PasswordPolicy{}, "abcdefghijklmno", true, false},
+		{"length counts characters not bytes", PasswordPolicy{}, "ääääääääääääääää", true, true},
+		{"empty", PasswordPolicy{}, "", false, false},
+		{"space rejected", PasswordPolicy{}, "abcdefgh ijklmnop", true, false},
+		{"space rejected for admins too", PasswordPolicy{}, "abcdefgh ijklmnop", false, false},
+		{"tab rejected", PasswordPolicy{}, "abcdefgh\tijklmnop", true, false},
+		{"custom min length", PasswordPolicy{MinLength: 20}, "abcdefghijklmnopqrs", true, false},
+		{"all rules satisfied", all, "Abcdefghijklmn1!", true, true},
+		{"unicode upper/lower/digit/special", all, "Ärger-über-Öl-٣٣٣", true, true},
+		{"missing upper", all, "abcdefghijklmn1!", true, false},
+		{"missing lower", all, "ABCDEFGHIJKLMN1!", true, false},
+		{"missing digit", all, "Abcdefghijklmno!", true, false},
+		{"superscript is not a digit", all, "Abcdefghijklmn²!", true, false},
+		{"missing special", all, "Abcdefghijklmno1", true, false},
+		{"rules skipped for admin-set passwords", all, "abcdefghijklmnop", false, true},
 	}
-
 	for _, tt := range tests {
-		t.Run(tt.password, func(t *testing.T) {
-			if got := isStrongPassword(tt.password); got != tt.strong {
-				t.Errorf("isStrongPassword(%s) = %v, want %v", tt.password, got, tt.strong)
+		t.Run(tt.name, func(t *testing.T) {
+			msg := tt.policy.Check(tt.password, tt.applyRules)
+			if (msg == "") != tt.wantOK {
+				t.Errorf("Check(%q, %v) = %q, wantOK %v", tt.password, tt.applyRules, msg, tt.wantOK)
 			}
 		})
+	}
+}
+
+func TestPasswordPolicy_CheckMessageNamesMissingRules(t *testing.T) {
+	p := PasswordPolicy{MinLength: 16, Rules: []PasswordRule{RuleUpper, RuleDigit}}
+	got := p.Check("abcdefghijklmnop", true)
+	want := "Password must contain an uppercase letter and a numeric character"
+	if got != want {
+		t.Errorf("Check() = %q, want %q", got, want)
+	}
+}
+
+func TestPasswordPolicy_PatternAndHint(t *testing.T) {
+	p := PasswordPolicy{MinLength: 16, Rules: []PasswordRule{RuleDigit, RuleUpper}}
+	if got, want := p.Pattern(true), `(?=.*\p{Lu})(?=.*\p{Nd})\S{16,}`; got != want {
+		t.Errorf("Pattern(true) = %q, want %q", got, want)
+	}
+	if got, want := p.Pattern(false), `\S{16,}`; got != want {
+		t.Errorf("Pattern(false) = %q, want %q", got, want)
+	}
+	if got, want := p.Hint(true), "At least 16 characters, no spaces, including an uppercase letter and a numeric character"; got != want {
+		t.Errorf("Hint(true) = %q, want %q", got, want)
+	}
+	if got, want := p.Hint(false), "At least 16 characters, no spaces"; got != want {
+		t.Errorf("Hint(false) = %q, want %q", got, want)
+	}
+}
+
+func TestPasswordPolicyFromSettings(t *testing.T) {
+	p := PasswordPolicyFromSettings(settings.Settings{
+		settings.KeyAuthPasswordMinLength: "20",
+		settings.KeyAuthPasswordRules:     "special, upper,unknown,upper",
+	})
+	if p.MinLength != 20 {
+		t.Errorf("MinLength = %d, want 20", p.MinLength)
+	}
+	if got := FormatPasswordRules(p.Rules); got != "upper,special" {
+		t.Errorf("Rules = %q, want upper,special", got)
+	}
+	if d := PasswordPolicyFromSettings(settings.Settings{settings.KeyAuthPasswordMinLength: "x"}); d.MinLength != DefaultPasswordMinLength || len(d.Rules) != 0 {
+		t.Errorf("invalid settings: got %+v, want default policy", d)
 	}
 }

@@ -159,6 +159,9 @@ type HookEvent struct {
 	// Meta carries extra data through hooks (e.g., raw API key for one-time display).
 	// Hooks can read/write this to pass values back to the caller.
 	Meta map[string]any
+
+	// Auth is the authentication context of the caller (empty for internal/CLI calls).
+	Auth AuthContext
 }
 
 // New creates a new runtime.
@@ -329,6 +332,7 @@ func (r *Runtime) executeInternal(ctx context.Context, module, action string, in
 		Phase:  "before",
 		Data:   input.Data,
 		Meta:   meta,
+		Auth:   input.Auth,
 	}); err != nil {
 		return ActionResult{}, fmt.Errorf("before hook: %w", err)
 	}
@@ -365,6 +369,7 @@ func (r *Runtime) executeInternal(ctx context.Context, module, action string, in
 		Phase:  "after",
 		Data:   result.Data,
 		Meta:   meta,
+		Auth:   input.Auth,
 	}); err != nil {
 		return ActionResult{}, fmt.Errorf("after hook: %w", err)
 	}

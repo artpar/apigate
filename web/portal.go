@@ -121,6 +121,18 @@ func (h *PortalHandler) getLabels(ctx context.Context) terminology.Labels {
 	return terminology.ForUnit(setting.Value)
 }
 
+// passwordPolicy returns the password policy from settings (defaults if unavailable).
+func (h *PortalHandler) passwordPolicy(ctx context.Context) domainAuth.PasswordPolicy {
+	if h.settings == nil {
+		return domainAuth.DefaultPasswordPolicy()
+	}
+	all, err := h.settings.GetAll(ctx)
+	if err != nil {
+		return domainAuth.DefaultPasswordPolicy()
+	}
+	return domainAuth.PasswordPolicyFromSettings(all)
+}
+
 // Router returns the portal router.
 func (h *PortalHandler) Router() chi.Router {
 	r := chi.NewRouter()
@@ -338,6 +350,7 @@ func (h *PortalHandler) SignupSubmit(w http.ResponseWriter, r *http.Request) {
 		Email:    r.FormValue("email"),
 		Password: r.FormValue("password"),
 		Name:     r.FormValue("name"),
+		Policy:   h.passwordPolicy(ctx),
 	}
 
 	// Helper to get default plan for error pages
@@ -763,7 +776,7 @@ func (h *PortalHandler) ResetPasswordSubmit(w http.ResponseWriter, r *http.Reque
 	}
 
 	// Validate password strength
-	req := domainAuth.PasswordResetConfirm{Token: rawToken, NewPassword: password}
+	req := domainAuth.PasswordResetConfirm{Token: rawToken, NewPassword: password, Policy: h.passwordPolicy(r.Context())}
 	result := domainAuth.ValidatePasswordResetConfirm(req)
 	if !result.Valid {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -1095,6 +1108,7 @@ func (h *PortalHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 	req := domainAuth.ChangePasswordRequest{
 		CurrentPassword: currentPassword,
 		NewPassword:     newPassword,
+		Policy:          h.passwordPolicy(r.Context()),
 	}
 	result := domainAuth.ValidateChangePassword(req)
 	if !result.Valid {
@@ -1667,6 +1681,7 @@ func (h *PortalHandler) APIRegister(w http.ResponseWriter, r *http.Request) {
 		Email:    req.Email,
 		Password: req.Password,
 		Name:     req.Name,
+		Policy:   h.passwordPolicy(r.Context()),
 	}
 	result := domainAuth.ValidateSignup(signupReq)
 	if !result.Valid {
@@ -1931,7 +1946,7 @@ func (h *PortalHandler) APIResetPassword(w http.ResponseWriter, r *http.Request)
 	}
 
 	// Validate password strength
-	resetReq := domainAuth.PasswordResetConfirm{Token: req.Token, NewPassword: req.Password}
+	resetReq := domainAuth.PasswordResetConfirm{Token: req.Token, NewPassword: req.Password, Policy: h.passwordPolicy(r.Context())}
 	result := domainAuth.ValidatePasswordResetConfirm(resetReq)
 	if !result.Valid {
 		h.writeJSONValidationErrors(w, result.Errors)

@@ -1359,7 +1359,7 @@ func TestHandler_UserCreate_Success(t *testing.T) {
 
 	form := url.Values{
 		"email":    {"newuser@example.com"},
-		"password": {"password123"},
+		"password": {"password12345678"},
 		"plan_id":  {"free"},
 		"status":   {"active"},
 	}
@@ -2619,7 +2619,10 @@ func TestHandler_SetupStepSubmit_Step1(t *testing.T) {
 	h.isSetup = func() bool { return false }
 
 	form := url.Values{
-		"upstream_url": {"http://localhost:8000"},
+		"admin_name":             {"Admin"},
+		"admin_email":            {"admin@example.com"},
+		"admin_password":         {"password12345678"},
+		"admin_password_confirm": {"password12345678"},
 	}
 
 	req := httptest.NewRequest("POST", "/setup/step/1", strings.NewReader(form.Encode()))
@@ -4654,7 +4657,7 @@ func TestHandler_ResetPasswordSubmit_Success(t *testing.T) {
 		ExpiresAt: time.Now().Add(24 * time.Hour),
 	}
 
-	req := httptest.NewRequest("POST", "/reset-password", strings.NewReader("token="+rawToken+"&password=newpass123&confirm_password=newpass123"))
+	req := httptest.NewRequest("POST", "/reset-password", strings.NewReader("token="+rawToken+"&password=newpass123456789&confirm_password=newpass123456789"))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
 

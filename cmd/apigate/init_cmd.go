@@ -248,6 +248,10 @@ openapi:
 func createAdminUser(db *sqlite.DB, email, password string) (string, error) {
 	ctx := context.Background()
 
+	if err := checkAdminPassword(db, password); err != nil {
+		return "", err
+	}
+
 	// Create user store and key store
 	userStore := sqlite.NewUserStore(db)
 	keyStore := sqlite.NewKeyStore(db)

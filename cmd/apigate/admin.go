@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"syscall"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/artpar/apigate/adapters/hasher"
 	"github.com/artpar/apigate/adapters/sqlite"
+	domainAuth "github.com/artpar/apigate/domain/auth"
 	"github.com/artpar/apigate/ports"
 	"github.com/spf13/cobra"
 	"golang.org/x/crypto/bcrypt"
@@ -172,8 +174,8 @@ func runAdminCreate(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	if len(password) < 8 {
-		return fmt.Errorf("password must be at least 8 characters")
+	if err := checkAdminPassword(db, password); err != nil {
+		return err
 	}
 
 	// Hash password
@@ -244,8 +246,8 @@ func runAdminResetPassword(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	if len(password) < 8 {
-		return fmt.Errorf("password must be at least 8 characters")
+	if err := checkAdminPassword(db, password); err != nil {
+		return err
 	}
 
 	// Hash password
@@ -316,6 +318,19 @@ func generateAdminID() string {
 }
 
 // getHasher returns a bcrypt hasher for password operations
+// checkAdminPassword applies the password policy for admin-set passwords
+// (minimum length and no whitespace) using the settings stored in the database.
+func checkAdminPassword(db *sqlite.DB, password string) error {
+	policy := domainAuth.DefaultPasswordPolicy()
+	if all, err := sqlite.NewSettingsStore(db).GetAll(context.Background()); err == nil {
+		policy = domainAuth.PasswordPolicyFromSettings(all)
+	}
+	if msg := policy.Check(password, false); msg != "" {
+		return errors.New(msg)
+	}
+	return nil
+}
+
 func getHasher() ports.Hasher {
 	return hasher.NewBcrypt(bcrypt.DefaultCost)
 }

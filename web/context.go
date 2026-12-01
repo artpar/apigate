@@ -5,6 +5,7 @@ import (
 
 	"github.com/artpar/apigate/adapters/auth"
 	"github.com/artpar/apigate/core/terminology"
+	domainAuth "github.com/artpar/apigate/domain/auth"
 )
 
 type ctxKey string
@@ -33,6 +34,14 @@ type PageData struct {
 	Flash       *FlashMessage
 	Config      *ConfigInfo
 	Labels      terminology.Labels // UI labels for metering units
+	Password    PasswordInput      // attributes for password inputs (admin-set: length + no spaces)
+}
+
+// PasswordInput holds the HTML attributes and hint for password fields.
+type PasswordInput struct {
+	MinLength int
+	Pattern   string
+	Hint      string
 }
 
 // UserInfo represents the logged-in user.
@@ -54,6 +63,18 @@ type ConfigInfo struct {
 	Version     string
 }
 
+// passwordPolicy returns the password policy from settings (defaults if unavailable).
+func (h *Handler) passwordPolicy(ctx context.Context) domainAuth.PasswordPolicy {
+	if h.settings == nil {
+		return domainAuth.DefaultPasswordPolicy()
+	}
+	all, err := h.settings.GetAll(ctx)
+	if err != nil {
+		return domainAuth.DefaultPasswordPolicy()
+	}
+	return domainAuth.PasswordPolicyFromSettings(all)
+}
+
 // newPageData creates base page data from request context.
 func (h *Handler) newPageData(ctx context.Context, title string) PageData {
 	data := PageData{
@@ -64,6 +85,9 @@ func (h *Handler) newPageData(ctx context.Context, title string) PageData {
 		},
 		Labels: terminology.Default(),
 	}
+
+	policy := h.passwordPolicy(ctx)
+	data.Password = PasswordInput{MinLength: policy.MinLength, Pattern: policy.Pattern(false), Hint: policy.Hint(false)}
 
 	// Load terminology labels from settings
 	if h.settings != nil {

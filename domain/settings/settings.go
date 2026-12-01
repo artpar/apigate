@@ -143,6 +143,8 @@ const (
 	KeyAuthKeyPrefix                = "auth.key_prefix"
 	KeyAuthSessionTTL               = "auth.session_ttl"
 	KeyAuthRequireEmailVerification = "auth.require_email_verification"
+	KeyAuthPasswordMinLength        = "auth.password_min_length" // characters, applies to every password
+	KeyAuthPasswordRules            = "auth.password_rules"      // comma-separated: upper,lower,digit,special (user-set passwords only)
 
 	// Rate limit settings
 	KeyRateLimitEnabled     = "ratelimit.enabled"
@@ -255,6 +257,8 @@ func Defaults() Settings {
 		KeyPaymentWebhookEnabled:  "true",
 		KeyMeterEnabled:           "true",
 		KeyAuthRequireEmailVerification: "false",
+		KeyAuthPasswordMinLength:        "16",
+		KeyAuthPasswordRules:            "",
 		KeyEmailProvider:       "none",
 		KeyPaymentProvider:     "none",
 		KeyAuthMode:            "local",

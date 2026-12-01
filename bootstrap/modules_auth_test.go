@@ -66,8 +66,8 @@ func TestModuleRuntime_ModuleAPIRequiresAdmin(t *testing.T) {
 		return resp.Token, resp.User.ID
 	}
 
-	adminToken, adminID := login("/auth/setup", map[string]string{"email": "owner@example.com", "password": "owner-pass-123", "name": "Owner"})
-	userToken, userID := login("/auth/register", map[string]string{"email": "cust@example.com", "password": "cust-pass-123", "name": "Cust"})
+	adminToken, adminID := login("/auth/setup", map[string]string{"email": "owner@example.com", "password": "owner-pass-12345", "name": "Owner"})
+	userToken, userID := login("/auth/register", map[string]string{"email": "cust@example.com", "password": "cust-pass-123456", "name": "Cust"})
 	newAdmin := map[string]string{"email": "intruder@example.com", "role": "admin"}
 
 	tests := []struct {
@@ -80,7 +80,7 @@ func TestModuleRuntime_ModuleAPIRequiresAdmin(t *testing.T) {
 	}{
 		{"anonymous list users", "GET", "/users", "", nil, http.StatusUnauthorized},
 		{"anonymous create admin", "POST", "/users", "", newAdmin, http.StatusUnauthorized},
-		{"anonymous set password", "POST", "/users/" + adminID + "/set_password", "", map[string]string{"password": "hijack-pass-1"}, http.StatusUnauthorized},
+		{"anonymous set password", "POST", "/users/" + adminID + "/set_password", "", map[string]string{"password": "hijack-pass-1234"}, http.StatusUnauthorized},
 		{"anonymous list settings", "GET", "/settings", "", nil, http.StatusUnauthorized},
 		{"user list users", "GET", "/users", userToken, nil, http.StatusForbidden},
 		{"user create admin", "POST", "/users", userToken, newAdmin, http.StatusForbidden},
