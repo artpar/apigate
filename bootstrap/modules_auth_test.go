@@ -85,11 +85,14 @@ func TestModuleRuntime_ModuleAPIRequiresAdmin(t *testing.T) {
 		{"user list users", "GET", "/users", userToken, nil, http.StatusForbidden},
 		{"user create admin", "POST", "/users", userToken, newAdmin, http.StatusForbidden},
 		{"user promote self", "PUT", "/users/" + userID, userToken, map[string]string{"role": "admin"}, http.StatusForbidden},
+		{"user set own password", "POST", "/users/" + userID + "/set_password", userToken, map[string]string{"password": "cust-pass-456789"}, http.StatusForbidden},
+		{"user set admin password", "POST", "/users/" + adminID + "/set_password", userToken, map[string]string{"password": "hijack-pass-2345"}, http.StatusForbidden},
 		{"user delete owner", "DELETE", "/users/" + adminID, userToken, nil, http.StatusForbidden},
 		{"user list settings", "GET", "/settings", userToken, nil, http.StatusForbidden},
 		{"admin list users", "GET", "/users", adminToken, nil, http.StatusOK},
 		{"admin create plan", "POST", "/plans", adminToken, map[string]string{"name": "pro"}, http.StatusCreated},
 		{"admin list settings", "GET", "/settings", adminToken, nil, http.StatusOK},
+		{"admin set user password", "POST", "/users/" + userID + "/set_password", adminToken, map[string]string{"password": "cust-pass-789012"}, http.StatusOK},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
