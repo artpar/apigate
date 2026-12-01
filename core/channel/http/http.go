@@ -15,6 +15,7 @@ import (
 	"github.com/artpar/apigate/core/openapi"
 	"github.com/artpar/apigate/core/runtime"
 	"github.com/artpar/apigate/core/schema"
+	"github.com/artpar/apigate/domain/settings"
 	"github.com/artpar/apigate/pkg/jsonapi"
 	"github.com/go-chi/chi/v5"
 )
@@ -117,6 +118,12 @@ func newResource(mod convention.Derived, id string, data map[string]any) *jsonap
 	for _, f := range mod.Fields {
 		if f.Internal {
 			internal[f.Name] = true
+		}
+	}
+	// Secret settings (JWT secret, payment/email/OAuth secrets) never leave the server.
+	if mod.Source.Name == "setting" {
+		if key, _ := data["key"].(string); settings.IsSensitive(key) {
+			internal["value"] = true
 		}
 	}
 	rb := jsonapi.NewResource(mod.Plural, id)

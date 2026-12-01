@@ -114,6 +114,19 @@ func TestModuleRuntime_ModuleAPIRequiresAdmin(t *testing.T) {
 		t.Errorf("POST /api_keys: Cache-Control = %q, want no-store", got)
 	}
 
+	// Secret settings must never be part of a response, not even for admins.
+	if rec := do("POST", "/settings", adminToken, map[string]string{"key": "auth.jwt_secret", "value": "top-secret-value"}); rec.Code != http.StatusCreated {
+		t.Fatalf("POST /settings: status = %d", rec.Code)
+	}
+	if rec := do("GET", "/settings", adminToken, nil); rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte("auth.jwt_secret")) {
+		t.Errorf("GET /settings: status = %d, setting not listed", rec.Code)
+	} else if bytes.Contains(rec.Body.Bytes(), []byte("top-secret-value")) {
+		t.Error("GET /settings: response contains the JWT secret")
+	}
+	if rec := do("GET", "/settings/auth.jwt_secret", adminToken, nil); bytes.Contains(rec.Body.Bytes(), []byte("top-secret-value")) {
+		t.Error("GET /settings/auth.jwt_secret: response contains the JWT secret")
+	}
+
 	// Internal fields (password_hash, stripe_id) must never be part of a response.
 	for _, path := range []string{"/users", "/users/" + userID} {
 		rec := do("GET", path, adminToken, nil)
