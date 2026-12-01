@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -202,6 +203,70 @@ func TestChannel_handleSwaggerUI(t *testing.T) {
 	// Should return HTML
 	if w.Header().Get("Content-Type") != "text/html; charset=utf-8" {
 		t.Errorf("Content-Type = %q, want %q", w.Header().Get("Content-Type"), "text/html; charset=utf-8")
+	}
+
+	// Must not load anything from an external origin
+	body := w.Body.String()
+	for _, bad := range []string{"unpkg.com", `src="http`, `href="http`, `src="//`, `href="//`} {
+		if strings.Contains(body, bad) {
+			t.Errorf("Swagger UI page references external resource (%q)", bad)
+		}
+	}
+	for _, want := range []string{`href="assets/swagger-ui.css"`, `src="assets/swagger-ui-bundle.js"`, `src="assets/swagger-ui-standalone-preset.js"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Swagger UI page missing %s", want)
+		}
+	}
+}
+
+func TestChannel_SwaggerRedirect(t *testing.T) {
+	c := New(nil, "")
+
+	req := httptest.NewRequest("GET", "/swagger", nil)
+	w := httptest.NewRecorder()
+	c.router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusMovedPermanently {
+		t.Errorf("status = %d, want %d", w.Code, http.StatusMovedPermanently)
+	}
+	if loc := w.Header().Get("Location"); loc != "/swagger/" {
+		t.Errorf("Location = %q, want %q", loc, "/swagger/")
+	}
+}
+
+func TestChannel_SwaggerAssets(t *testing.T) {
+	c := New(nil, "")
+
+	tests := []struct {
+		path       string
+		wantStatus int
+		wantType   string
+	}{
+		{"/swagger/assets/swagger-ui.css", http.StatusOK, "text/css; charset=utf-8"},
+		{"/swagger/assets/swagger-ui-bundle.js", http.StatusOK, "application/javascript"},
+		{"/swagger/assets/swagger-ui-standalone-preset.js", http.StatusOK, "application/javascript"},
+		{"/swagger/assets/index.html", http.StatusNotFound, ""},
+		{"/swagger/assets/missing.js", http.StatusNotFound, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.path, func(t *testing.T) {
+			req := httptest.NewRequest("GET", tt.path, nil)
+			w := httptest.NewRecorder()
+			c.router.ServeHTTP(w, req)
+
+			if w.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d", w.Code, tt.wantStatus)
+			}
+			if tt.wantStatus != http.StatusOK {
+				return
+			}
+			if got := w.Header().Get("Content-Type"); got != tt.wantType {
+				t.Errorf("Content-Type = %q, want %q", got, tt.wantType)
+			}
+			if w.Body.Len() == 0 {
+				t.Error("empty body")
+			}
+		})
 	}
 }
 

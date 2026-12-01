@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"strconv"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/artpar/apigate/core/schema"
 	"github.com/artpar/apigate/pkg/jsonapi"
 	"github.com/go-chi/chi/v5"
+	swaggerFiles "github.com/swaggo/files/v2"
 )
 
 // Channel implements the HTTP channel for modules.
@@ -52,9 +54,16 @@ func New(rt *runtime.Runtime, addr string) *Channel {
 	c.router.Get("/_openapi", c.handleOpenAPI)
 	c.router.Get("/_openapi.json", c.handleOpenAPI)
 
-	// Mount Swagger UI at /swagger
-	c.router.Get("/swagger", c.handleSwaggerUI)
+	// Mount Swagger UI at /swagger/. The Swagger UI v5 assets are embedded
+	// via the github.com/swaggo/files/v2 Go module (pinned in go.mod/go.sum),
+	// no external CDN.
+	// /swagger redirects to /swagger/ so the relative asset URLs resolve
+	// under whatever base path the module handler is mounted at.
+	c.router.Get("/swagger", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "swagger/", http.StatusMovedPermanently)
+	})
 	c.router.Get("/swagger/", c.handleSwaggerUI)
+	c.router.Get("/swagger/assets/{file}", handleSwaggerUIAsset)
 
 	// Mount Web UI at /ui (and root)
 	webHandler := WebUIHandler()
@@ -633,6 +642,32 @@ func (c *Channel) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
 	w.Write(data)
 }
 
+// swaggerUIAssets maps the asset names used by the Swagger UI page to their
+// content types. Only these files are served from github.com/swaggo/files/v2.
+var swaggerUIAssets = map[string]string{
+	"swagger-ui.css":                  "text/css; charset=utf-8",
+	"swagger-ui-bundle.js":            "application/javascript",
+	"swagger-ui-standalone-preset.js": "application/javascript",
+}
+
+// handleSwaggerUIAsset serves the Swagger UI CSS/JS embedded via github.com/swaggo/files/v2.
+func handleSwaggerUIAsset(w http.ResponseWriter, r *http.Request) {
+	name := chi.URLParam(r, "file")
+	contentType, ok := swaggerUIAssets[name]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := fs.ReadFile(swaggerFiles.FS, name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Write(data)
+}
+
 // handleSwaggerUI serves the Swagger UI page.
 func (c *Channel) handleSwaggerUI(w http.ResponseWriter, r *http.Request) {
 	html := `<!DOCTYPE html>
@@ -640,7 +675,7 @@ func (c *Channel) handleSwaggerUI(w http.ResponseWriter, r *http.Request) {
 <head>
     <meta charset="UTF-8">
     <title>APIGate - API Documentation</title>
-    <link rel="stylesheet" type="text/css" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css">
+    <link rel="stylesheet" type="text/css" href="assets/swagger-ui.css">
     <style>
         html { box-sizing: border-box; overflow-y: scroll; }
         *, *:before, *:after { box-sizing: inherit; }
@@ -652,8 +687,8 @@ func (c *Channel) handleSwaggerUI(w http.ResponseWriter, r *http.Request) {
 </head>
 <body>
     <div id="swagger-ui"></div>
-    <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
-    <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-standalone-preset.js"></script>
+    <script src="assets/swagger-ui-bundle.js"></script>
+    <script src="assets/swagger-ui-standalone-preset.js"></script>
     <script>
         window.onload = function() {
             SwaggerUIBundle({
